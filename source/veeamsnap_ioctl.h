@@ -63,7 +63,11 @@ struct ioctl_tracking_collect_s{
 #define IOCTL_TRACKING_COLLECT        _IOW(VEEAM_SNAP, 4, struct ioctl_tracking_collect_s)
 
 
-#define IOCTL_TRACKING_BLOCK_SIZE    _IOW(VEEAM_SNAP, 5, unsigned int)
+struct ioctl_tracking_block_size_s{
+    struct ioctl_dev_id_s dev_id;
+    unsigned int block_size;
+};
+#define IOCTL_TRACKING_BLOCK_SIZE    _IOW(VEEAM_SNAP, 5, struct ioctl_tracking_block_size_s)
 
 
 struct ioctl_tracking_read_cbt_bitmap_s{

@@ -168,16 +168,26 @@ blk_qc_t tracking_make_request( struct request_queue *q, struct bio *bio )
                     down_read(&tracker->unfreezable_lock);
 
                 if (atomic_read( &tracker->is_captured ))
-                {// do copy-on-write
+                {
+                    if (bio_is_zeroing( bio ) && (sectCount > get_discard_fail_limit())){
+                        //the amount of data to copy on write is too large
+                        log_err_format( "Unable to process the data zeroing request for %lld bytes on device [%d:%d]",
+                            (long long)(sectCount << SECTOR_SHIFT),
+                            MAJOR( tracker->original_dev_id ), MINOR( tracker->original_dev_id ) );
+                        snapstore_device_set_corrupted( tracker->defer_io->snapstore_device, -EPERM );
+                    }
+                    else
+                    {// do copy-on-write
 #if defined(VEEAMSNAP_DISK_SUBMIT_BIO)
-                    int res = defer_io_redirect_bio( tracker->defer_io, bio, sectStart, sectCount,
-                                    tracker_disk_get_original_make_request(tr_disk), tracker );
+                        int res = defer_io_redirect_bio( tracker->defer_io, bio, sectStart, sectCount,
+                                        tracker_disk_get_original_make_request(tr_disk), tracker );
 #else
-                    int res = defer_io_redirect_bio( tracker->defer_io, bio, sectStart, sectCount,
-                                    q, tracker_disk_get_original_make_request(tr_disk), tracker );
+                        int res = defer_io_redirect_bio( tracker->defer_io, bio, sectStart, sectCount,
+                                        q, tracker_disk_get_original_make_request(tr_disk), tracker );
 #endif
-                    if (SUCCESS == res)
-                        do_lowlevel = false;
+                        if (SUCCESS == res)
+                            do_lowlevel = false;
+                    }
                 }
 
                 if (tracker->is_unfreezable)
@@ -186,7 +196,7 @@ blk_qc_t tracking_make_request( struct request_queue *q, struct bio *bio )
                 if (do_lowlevel){
                     bool cbt_locked = false;
 
-                    if (tracker && bio_data_dir( bio ) && bio_has_data( bio )){
+                    if (tracker && bio_affects_snapshot( bio )){
                         cbt_locked = tracker_cbt_bitmap_lock( tracker );
                         if (cbt_locked)
                             tracker_cbt_bitmap_set( tracker, sectStart, sectCount );
@@ -208,7 +218,7 @@ blk_qc_t tracking_make_request( struct request_queue *q, struct bio *bio )
             {
                 bool cbt_locked = false;
 
-                if (tracker && bio_data_dir( bio ) && bio_has_data( bio )){
+                if (tracker && bio_affects_snapshot( bio )){
                     cbt_locked = tracker_cbt_bitmap_lock( tracker );
                     if (cbt_locked)
                         tracker_cbt_bitmap_set( tracker, sectStart, sectCount );
@@ -437,6 +447,31 @@ int tracking_read_cbt_bitmap( dev_t dev_id, unsigned int offset, size_t length, 
         }
     }else if (-ENODATA == result)
         log_err_format( "Unable to read CBT bitmap for device [%d:%d]: device not found", MAJOR( dev_id ), MINOR( dev_id ) );
+    else
+        log_err_d( "Failed to find devices under tracking. errno=", result );
+
+    return result;
+}
+
+int tracking_get_block_size( dev_t dev_id, unsigned int* p_block_size )
+{
+    int result = SUCCESS;
+    tracker_t* tracker = NULL;
+
+    result = tracker_find_by_dev_id(dev_id, &tracker);
+    if ( SUCCESS == result ){
+        if (tracker->cbt_map != NULL){
+            *p_block_size = 1u << (tracker->cbt_map->sect_in_block_degree + SECTOR_SHIFT);
+            log_tr_format( "CBT block size for device [%d:%d]: %u bytes, CBT map size %zu blocks, device capacity %llu sectors",
+                MAJOR( dev_id ), MINOR( dev_id ), *p_block_size, tracker->cbt_map->map_size,
+                (unsigned long long)tracker->cbt_map->device_capacity );
+        }
+        else{
+            log_err_format( "Unable to get CBT block size for device [%d:%d]: CBT map is not allocated", MAJOR(dev_id), MINOR(dev_id) );
+            result = -ENODATA;
+        }
+    }else if (-ENODATA == result)
+        log_err_format( "Unable to get CBT block size for device [%d:%d]: device not found", MAJOR( dev_id ), MINOR( dev_id ) );
     else
         log_err_d( "Failed to find devices under tracking. errno=", result );
 

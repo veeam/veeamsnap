@@ -248,9 +248,19 @@ int ioctl_tracking_collect( unsigned long arg )
 
 int ioctl_tracking_block_size( unsigned long arg )
 {
-    unsigned int blk_sz = CBT_BLOCK_SIZE;
+    int res;
+    struct ioctl_tracking_block_size_s param;
 
-    if (0 != copy_to_user( (void*)arg, &blk_sz, sizeof( unsigned int ) )){
+    if (0 != copy_from_user( &param, (void*)arg, sizeof( struct ioctl_tracking_block_size_s ) )){
+        log_err( "Unable to get tracking block size: invalid user buffer" );
+        return -ENODATA;
+    }
+
+    res = tracking_get_block_size( MKDEV( param.dev_id.major, param.dev_id.minor ), &param.block_size );
+    if (res != SUCCESS)
+        return res;
+
+    if (0 != copy_to_user( (void*)arg, &param, sizeof( struct ioctl_tracking_block_size_s ) )){
         log_err( "Unable to get tracking block size: invalid user buffer for arguments" );
         return -ENODATA;
     }

@@ -100,6 +100,33 @@ static __inline void blk_bio_end( struct bio *bio, int err )
 
 #endif
 
+static inline
+bool bio_is_zeroing( struct bio* bio )
+{
+#ifdef REQ_OP_BITS
+    switch (bio_op( bio )){
+    case REQ_OP_DISCARD:
+    case REQ_OP_SECURE_ERASE:
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,10,0)
+    case REQ_OP_WRITE_ZEROES:
+#endif
+        return true;
+    default:
+        return false;
+    }
+#elif defined(REQ_DISCARD)
+    return (0 != (bio->bi_rw & REQ_DISCARD));
+#else
+    return (0 != (bio->bi_rw & (1 << BIO_RW_DISCARD)));
+#endif
+}
+
+static inline
+bool bio_affects_snapshot( struct bio* bio )
+{
+    return bio_is_zeroing( bio ) || (bio_data_dir( bio ) && bio_has_data( bio ));
+}
+
 
 static inline
 sector_t blk_bio_io_vec_sectors( struct bio* bio )

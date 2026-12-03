@@ -137,6 +137,8 @@ int get_change_tracking_block_size_pow(void);
 #define FIXFLAG_RH6_SPINLOCK 1    //https://www.veeam.com/kb2786
 unsigned int get_fixflags(void);
 
+sector_t get_discard_fail_limit(void);
+
 #define SNAPDATA_ZEROED
 
 #define CBT_BLOCK_SIZE_DEGREE get_change_tracking_block_size_pow()

@@ -36,7 +36,7 @@ void _defer_io_finish( defer_io_t* defer_io, queue_sl_t* queue_in_progress )
         bool is_write_bio;
         defer_io_original_request_t* orig_req = (defer_io_original_request_t*)queue_sl_get_first( queue_in_progress );
 
-        is_write_bio = bio_data_dir( orig_req->bio ) && bio_has_data( orig_req->bio );
+        is_write_bio = bio_affects_snapshot( orig_req->bio );
 
 
         if (orig_req->tracker && is_write_bio){
@@ -82,7 +82,7 @@ int _defer_io_copy_prepare( defer_io_t* defer_io, queue_sl_t* queue_in_process, 
         queue_sl_push_back( queue_in_process, &dio_orig_req->content );
 
         if (!kthread_should_stop( ) && !snapstore_device_is_corrupted( defer_io->snapstore_device )) {
-            if (bio_data_dir( dio_orig_req->bio ) && bio_has_data( dio_orig_req->bio )) {
+            if (bio_affects_snapshot( dio_orig_req->bio )) {
                 res = snapstore_device_prepare_requests( defer_io->snapstore_device, &dio_orig_req->sect, dio_copy_req );
 
                 if (res != SUCCESS){

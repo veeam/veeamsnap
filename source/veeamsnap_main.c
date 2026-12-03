@@ -137,6 +137,25 @@ static int g_param_snapstore_block_size_pow = 14;
 static int g_param_change_tracking_block_size_pow = 18;
 static unsigned int g_param_fixflags = 0;
 
+/*
+ * The limit on the allowable amount of data for a data zeroing operation
+ * (DISCARD, SECURE_ERASE or WRITE_ZEROES).
+ *
+ * A single bio with such an operation may request to zero a very large amount
+ * of data. Since bio processing is performed asynchronously, while a snapshot
+ * is held this amount of data has to be copied to the snapstore. This requires
+ * allocating a buffer in RAM for all the copy bios. As a result, there may be
+ * not enough RAM, which can lead to a system crash. This limit sets the
+ * allowable number of sectors for which the operation is processed and the
+ * copy-on-write algorithm is performed. If a bio requests to zero more sectors
+ * than the specified limit, the snapshot is marked as corrupted.
+ * 0 - always mark the snapshot as corrupted if a data zeroing operation with a
+ *     non-zero number of sectors is encountered.
+ * 0xFFFFFFFF - sets the limit to 4294967295 sectors, which corresponds to about
+ *     2 TiB.
+ */
+static unsigned int g_param_discard_fail_limit = 0;
+
 int get_debuglogging( void )
 {
     return g_param_debuglogging;
@@ -165,6 +184,11 @@ int get_change_tracking_block_size_pow(void)
 unsigned int get_fixflags(void)
 {
     return g_param_fixflags;
+}
+
+sector_t get_discard_fail_limit(void)
+{
+    return (sector_t)g_param_discard_fail_limit;
 }
 
 static int veeamsnap_major = 0;
@@ -657,6 +681,9 @@ MODULE_PARM_DESC(change_tracking_block_size_pow, "Change-tracking block size bin
 
 module_param_named(fixflags, g_param_fixflags, uint, 0644);
 MODULE_PARM_DESC(fixflags, "Flags for known issues");
+
+module_param_named(discard_fail_limit, g_param_discard_fail_limit, uint, 0644);
+MODULE_PARM_DESC(discard_fail_limit, "The maximum number of sectors allowed for a DISCARD operation");
 
 MODULE_LICENSE( LICENCE_STR );
 MODULE_AUTHOR( AUTHOR_STR );
